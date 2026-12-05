@@ -1,0 +1,26 @@
+# QEMU build artifacts and downloaded ROM sources
+qemu-8.0.0/build/
+qemu-8.0.0/roms/
+qemu-8.0.0/config-host.mak
+qemu-8.0.0/config-host.h
+
+# Installed QEMU (generated)
+output/qemu/
+
+# OpenSBI upstream tree has its own .git; track only the board DTS here
+output/opensbi/*
+!output/opensbi/quard_star.dts
+
+# Firmware / build artifacts
+output/lowlevelboot/*.bin
+output/lowlevelboot/*.elf
+output/lowlevelboot/*.o
+output/lowlevelboot/*.lst
+output/trusted_domain/*.bin
+output/trusted_domain/*.elf
+output/trusted_domain/*.o
+output/trusted_domain/*.lst
+
+# Logs and temporary files
+*.log
+*.tmp
