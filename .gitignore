@@ -24,3 +24,19 @@ output/trusted_domain/*.lst
 # Logs and temporary files
 *.log
 *.tmp
+
+# 压缩包 / 下载的源码归档，不提交
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.tgz
+*.tbz2
+
+*.tar.xz
+*.tar.zst
+
+# 第三方源码树：只记录版本/下载脚本，不整棵入库
+linux/linux-*/
+busybox-*/
+qemu-*/
+u-boot-*/
