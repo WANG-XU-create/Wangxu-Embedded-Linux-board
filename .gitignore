@@ -7,10 +7,6 @@ qemu-8.0.0/config-host.h
 # Installed QEMU (generated)
 output/qemu/
 
-# OpenSBI upstream tree has its own .git; track only the board DTS here
-output/opensbi/*
-!output/opensbi/quard_star.dts
-
 # Firmware / build artifacts
 output/lowlevelboot/*.bin
 output/lowlevelboot/*.elf
@@ -31,12 +27,32 @@ output/trusted_domain/*.lst
 *.tar.xz
 *.tgz
 *.tbz2
-
-*.tar.xz
 *.tar.zst
 
-# 第三方源码树：只记录版本/下载脚本，不整棵入库
-linux/linux-*/
-busybox-*/
-qemu-*/
-u-boot-*/
+# BusyBox 就地编译产物（源码树入库，产物不入库）
+busybox-*/.config
+busybox-*/.config.old
+busybox-*/.kconfig.d
+busybox-*/.kernelrelease
+busybox-*/.depend
+busybox-*/.busybox_unstripped.cmd
+busybox-*/busybox
+busybox-*/busybox.links
+busybox-*/busybox_unstripped
+busybox-*/busybox_unstripped.map
+busybox-*/busybox_unstripped.out
+busybox-*/_install/
+busybox-*/**/*.o
+busybox-*/**/.*.cmd
+busybox-*/include/config/
+busybox-*/include/applets.h
+busybox-*/include/applet_tables.h
+busybox-*/include/autoconf.h
+busybox-*/include/bbconfigopts.h
+busybox-*/include/bbconfigopts_bz2.h
+busybox-*/include/common_bufsiz.h
+busybox-*/include/common_bufsiz.h.method
+busybox-*/include/embedded_scripts.h
+busybox-*/include/NUM_APPLETS.h
+busybox-*/include/usage.h
+busybox-*/include/usage_compressed.h

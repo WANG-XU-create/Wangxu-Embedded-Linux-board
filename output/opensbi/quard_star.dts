@@ -1,0 +1,326 @@
+/dts-v1/;
+
+/ {
+    #address-cells = <2>;
+    #size-cells = <2>;
+    compatible = "quard,quard-star";
+    model = "Quard-Star";
+
+    chosen {
+        stdout-path = "/soc/serial@10000000";
+
+        opensbi-domains {
+            compatible = "opensbi,domain,config";
+
+            tmem: tmem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x86000000>;
+                order = <21>;
+            };
+
+            umem: umem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x80000000>;
+                order = <27>;
+            };
+
+            uart0_mem: uart0_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10000000>;
+                order = <12>;
+                mmio;
+                devices = <&uart0>;
+            };
+
+            uart1_mem: uart1_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10001000>;
+                order = <12>;
+                mmio;
+                devices = <&uart1>;
+            };
+
+            uart2_mem: uart2_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10002000>;
+                order = <12>;
+                mmio;
+                devices = <&uart2>;
+            };
+
+            flash_mem: flash_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x20000000>;
+                order = <25>;
+                mmio;
+                devices = <&flash>;
+            };
+
+            clint_mem: clint_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x2000000>;
+                order = <16>;
+                mmio;
+                devices = <&clint>;
+            };
+
+            plic_mem: plic_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0xc000000>;
+                order = <26>;
+                mmio;
+                devices = <&plic>;
+            };
+
+            tdomain: tdomain {
+                compatible = "opensbi,domain,instance";
+                possible-harts = <&cpu0>;
+                regions =
+                    <&tmem 0x7f>,
+                    <&uart0_mem 0x3f>,
+                    <&uart1_mem 0x3f>,
+                    <&clint_mem 0x3f>,
+                    <&plic_mem 0x3f>;
+                boot-hart = <&cpu0>;
+                next-arg1 = <0x0 0x86004000>;
+                next-addr = <0x0 0x86004000>;
+                next-mode = <0x1>;
+                system-reset-allowed;
+                system-suspend-allowed;
+            };
+
+            udomain: udomain {
+                compatible = "opensbi,domain,instance";
+                possible-harts = <&cpu1 &cpu2 &cpu3 &cpu4
+                                  &cpu5 &cpu6 &cpu7>;
+                regions =
+                    <&umem 0x3f>,
+                    <&uart0_mem 0x3f>,
+                    <&uart2_mem 0x3f>,
+                    <&flash_mem 0x3f>,
+                    <&clint_mem 0x3f>,
+                    <&plic_mem 0x3f>;
+                boot-hart = <&cpu1>;
+                next-arg1 = <0x0 0x81000000>;
+                next-addr = <0x0 0x80200000>;
+                next-mode = <0x1>;
+                system-reset-allowed;
+            };
+        };
+    };
+
+    cpus {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        timebase-frequency = <10000000>;
+
+        cpu0: cpu@0 {
+            device_type = "cpu";
+            reg = <0>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&tdomain>;
+            cpu0_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu1: cpu@1 {
+            device_type = "cpu";
+            reg = <1>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu1_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu2: cpu@2 {
+            device_type = "cpu";
+            reg = <2>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu2_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu3: cpu@3 {
+            device_type = "cpu";
+            reg = <3>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu3_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu4: cpu@4 {
+            device_type = "cpu";
+            reg = <4>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu4_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu5: cpu@5 {
+            device_type = "cpu";
+            reg = <5>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu5_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu6: cpu@6 {
+            device_type = "cpu";
+            reg = <6>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu6_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+
+        cpu7: cpu@7 {
+            device_type = "cpu";
+            reg = <7>;
+            compatible = "riscv";
+            riscv,isa = "rv64imafdc";
+            mmu-type = "riscv,sv39";
+            status = "okay";
+            opensbi-domain = <&udomain>;
+            cpu7_intc: interrupt-controller {
+                #interrupt-cells = <1>;
+                compatible = "riscv,cpu-intc";
+                interrupt-controller;
+            };
+        };
+    };
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0x0 0x80000000 0x0 0x8000000>;
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+
+        tmem_reserved: tmem@86000000 {
+            reg = <0x0 0x86000000 0x0 0x200000>;
+            no-map;
+        };
+    };
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        compatible = "simple-bus";
+        ranges;
+
+        uart0: serial@10000000 {
+            compatible = "ns16550a";
+            reg = <0x0 0x10000000 0x0 0x100>;
+            clock-frequency = <399193>;
+            current-speed = <115200>;
+            interrupt-parent = <&plic>;
+            interrupts = <10>;
+        };
+
+        uart1: serial@10001000 {
+            compatible = "ns16550a";
+            reg = <0x0 0x10001000 0x0 0x100>;
+            clock-frequency = <399193>;
+            current-speed = <115200>;
+            interrupt-parent = <&plic>;
+            interrupts = <11>;
+        };
+
+        uart2: serial@10002000 {
+            compatible = "ns16550a";
+            reg = <0x0 0x10002000 0x0 0x100>;
+            clock-frequency = <399193>;
+            current-speed = <115200>;
+            interrupt-parent = <&plic>;
+            interrupts = <12>;
+        };
+
+        clint: clint@2000000 {
+            compatible = "riscv,clint0";
+            reg = <0x0 0x2000000 0x0 0x10000>;
+            interrupts-extended =
+                <&cpu0_intc 3 &cpu0_intc 7>,
+                <&cpu1_intc 3 &cpu1_intc 7>,
+                <&cpu2_intc 3 &cpu2_intc 7>,
+                <&cpu3_intc 3 &cpu3_intc 7>,
+                <&cpu4_intc 3 &cpu4_intc 7>,
+                <&cpu5_intc 3 &cpu5_intc 7>,
+                <&cpu6_intc 3 &cpu6_intc 7>,
+                <&cpu7_intc 3 &cpu7_intc 7>;
+        };
+
+        plic: plic@c000000 {
+            compatible = "sifive,plic-1.0.0";
+            reg = <0x0 0xc000000 0x0 0x4000000>;
+            #address-cells = <0>;
+            #interrupt-cells = <1>;
+            interrupt-controller;
+            riscv,ndev = <64>;
+            interrupts-extended =
+                <&cpu0_intc 11 &cpu0_intc 9>,
+                <&cpu1_intc 11 &cpu1_intc 9>,
+                <&cpu2_intc 11 &cpu2_intc 9>,
+                <&cpu3_intc 11 &cpu3_intc 9>,
+                <&cpu4_intc 11 &cpu4_intc 9>,
+                <&cpu5_intc 11 &cpu5_intc 9>,
+                <&cpu6_intc 11 &cpu6_intc 9>,
+                <&cpu7_intc 11 &cpu7_intc 9>;
+        };
+
+        flash: flash@20000000 {
+            compatible = "cfi-flash";
+            reg = <0x0 0x20000000 0x0 0x2000000>;
+            bank-width = <4>;
+            device-width = <2>;
+        };
+    };
+};
