@@ -16,7 +16,14 @@
 
 .equ TD_PFLASH_OFF,      0x85000
 .equ TD_COPY_SIZE,       0x1000
-.equ TD_DDR_ADDR,        0x81004000
+.equ TD_DDR_ADDR,        0x86004000
+
+.equ UBOOT_PFLASH_OFF,   0x100000
+.equ UBOOT_COPY_SIZE,    0x200000
+.equ UBOOT_DDR_ADDR,     0x80200000
+
+.equ BOOT_FLAG_ADDR,     0x800ff000
+.equ BOOT_FLAG_MAGIC,    0x5a5a5a5a
 
 .equ STACK_TOP,          0x80080000
 
@@ -24,13 +31,25 @@ _start:
     csrr    a0, mhartid
     li      t0, 0x0
     beq     a0, t0, _core0
-_hang:
-    wfi
-    j       _hang
+ # 从 hart：等待 hart0 完成所有镜像拷贝
+    li      t0, BOOT_FLAG_ADDR
+    li      t2, BOOT_FLAG_MAGIC
+1:
+    lw      t1, 0(t0)
+    bne     t1, t2, 1b
+    fence   rw, rw
+
+    # 进入 OpenSBI（a0 = hartid，a1 = DTB 地址）
+    li      a1, DTB_DDR_ADDR
+    li      t0, OPENSBI_DDR_ADDR
+    jr      t0
 
 _core0:
     # set up stack at top of early DDR
     li      sp, STACK_TOP
+        # 清除释放标志
+    li      t0, BOOT_FLAG_ADDR
+    sw      zero, 0(t0)
 
     # clear bss (if any)
     # ... skipped for now (no bss in this tiny loader) ...
@@ -52,6 +71,18 @@ _core0:
     li      a1, TD_DDR_ADDR
     li      a2, TD_COPY_SIZE
     call    memcpy
+
+        # 拷贝 U-Boot（或冒烟程序）到 0x80200000
+    li      a0, PFLASH_BASE + UBOOT_PFLASH_OFF
+    li      a1, UBOOT_DDR_ADDR
+    li      a2, UBOOT_COPY_SIZE
+    call    memcpy
+
+    # 确保拷贝可见，然后释放其它 hart
+    fence   rw, rw
+    li      t0, BOOT_FLAG_ADDR
+    li      t1, BOOT_FLAG_MAGIC
+    sw      t1, 0(t0)
 
     # print BL1 done banner
     li      t0, 0x100

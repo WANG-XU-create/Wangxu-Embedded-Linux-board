@@ -52,7 +52,7 @@ enum {
     QUARD_STAR_UART2_IRQ = 12,
     QUARD_STAR_PLIC_NUM_SOURCES = 64,
     QUARD_STAR_PLIC_NUM_PRIORITIES = 7,
-    QUARD_STAR_PLIC_PRIORITY_BASE = 0x04,
+    QUARD_STAR_PLIC_PRIORITY_BASE = 0x00,
     QUARD_STAR_PLIC_PENDING_BASE = 0x1000,
     QUARD_STAR_PLIC_ENABLE_BASE = 0x2000,
     QUARD_STAR_PLIC_ENABLE_STRIDE = 0x80,
@@ -125,25 +125,22 @@ static void quard_star_setup_rom_reset_vec(MachineState *machine,
 {
     uint32_t reset_vec[8];
 
-    /*
-     * The reset vector is placed at the MROM base (0x1000).
-     * It sets up a jump to the pflash base address (0x20000000),
-     * where the firmware (opensbi) is loaded.
-     *
-     * Reset vector code:
-     *   0x1000: auipc   t0, 0x20000     ; t0 = pc + (0x20000 << 12) = 0x20000000
-     *   0x1004: lui     t0, 0x20000     ; backup for RV64: t0 = 0x20000000
-     *   0x1008: jr      t0              ; jump to flash
-     */
+   /*
+    * The reset vector lives at the MROM base (0x1000).  The hart
+    * resetvec is 0x1004, so execution starts at reset_vec[1]:
+    *
+    *   0x1004: lui t0, flash_base[31:12]
+    *   0x1008: jr  t0
+    */
+    assert(QEMU_IS_ALIGNED(flash_base, 4 * KiB));
 
-    /* Build reset vector in little-endian */
-    /* auipc t0, 0x20000 => 0x20000297 (for RV32: loads upper immediate relative to PC) */
-    reset_vec[1] = 0x200002b7;   /* lui t0, 0x20000 */
-    reset_vec[2] = 0x00028067;   /* jr t0 */
-    reset_vec[0] = reset_vec[3] = reset_vec[4] = 0;
-    reset_vec[5] = reset_vec[6] = reset_vec[7] = 0;
+    reset_vec[0] = 0;
+    reset_vec[1] = ((uint32_t)flash_base & 0xfffff000u) | 0x000002b7u;
+    reset_vec[2] = 0x00028067;
+    reset_vec[3] = reset_vec[4] = reset_vec[5] = 0;
+    reset_vec[6] = reset_vec[7] = 0;
 
-    for (int i = 0; i < 4; i++) {
+    for (size_t i = 0; i < ARRAY_SIZE(reset_vec); i++) {
         reset_vec[i] = cpu_to_le32(reset_vec[i]);
     }
 

@@ -6,7 +6,7 @@
 .equ UART_THR,      0x00
 .equ UART_LSR,      0x05
 .equ UART_LSR_THRE, 0x20
-.equ STACK_TOP,     0x811FFF00
+.equ STACK_TOP,     0x861FFF00
 
 _start:
     li      sp, STACK_TOP

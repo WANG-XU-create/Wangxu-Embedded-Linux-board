@@ -4,7 +4,7 @@ ENTRY(_start)
 
 MEMORY
 {
-    tmem (rwxai) : ORIGIN = 0x81004000, LENGTH = 2032K
+    tmem (rwxai) : ORIGIN = 0x86004000, LENGTH = 2032K
 }
 
 SECTIONS
