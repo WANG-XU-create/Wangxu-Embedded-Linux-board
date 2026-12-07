@@ -252,6 +252,60 @@ cd $PROJECT
 
 U-Boot 5 秒倒计时后自动执行 bootcmd，进入 BusyBox shell。
 
+### 3.8 固定更新流程（汇总，直接复制执行）
+
+日常更新 rootfs/initramfs，包括新增文件或内核模块，固定按下面这一块执行。
+详细说明见 3.1~3.7，本节是可复制的一键版本。
+
+```bash
+PROJECT=/home/wang/Wangxu-Embedded-Linux-board
+ROOTFS=$PROJECT/output/rootfs
+
+# ① 需要时把新文件/模块放进 rootfs
+#    示例：新的驱动模块
+# PROJECT=/home/wang/Wangxu-Embedded-Linux-board
+# cp $PROJECT/drivers/quard_scratch/quard_scratch.ko $PROJECT/output/rootfs/root/
+#    其他文件按目标路径放到 $ROOTFS 对应目录
+
+# ② 重新生成 initramfs
+cd $ROOTFS
+find . | cpio -o -H newc | gzip -9 > $PROJECT/output/rootfs.cpio.gz
+
+# ③ 计算新大小并更新 boot.cmd
+SIZE=$(stat -c %s $PROJECT/output/rootfs.cpio.gz)
+SIZE_HEX=$(printf '0x%x' "$SIZE")
+echo "initrd size: $SIZE ($SIZE_HEX)"
+
+cd $PROJECT/output/lowlevelboot
+sed -i "s/^setenv initrd_size .*/setenv initrd_size $SIZE_HEX/" boot.cmd
+grep '^setenv initrd_size' boot.cmd
+
+# ④ 重新生成 boot.scr
+$PROJECT/u-boot-v2022.07/tools/mkimage \
+  -A riscv -O linux -T script -C none \
+  -n "Quard-Star boot" \
+  -d boot.cmd boot.scr
+
+# ⑤ 写回 fw_uboot.bin
+dd if=boot.scr of=fw_uboot.bin \
+   conv=notrunc bs=1k seek=$((0x1F00000/1024)) status=none
+dd if=$PROJECT/output/rootfs.cpio.gz of=fw_uboot.bin \
+   conv=notrunc bs=1M seek=25 status=none
+
+# ⑥ 启动
+cd $PROJECT
+./run.sh
+```
+# 也可以直接运行/home/wang/Wangxu-Embedded-Linux-board 下的build.sh
+# 运行前需要把新文件/模块拷进 output/rootfs，需要先手动放入，再执行 ./build.sh rootfs
+执行后的检查点：
+
+1. `SIZE` 必须小于 6MB（initramfs pflash 槽上限）；
+2. initramfs 必须写到 pflash `0x1900000`（`seek=25`）；
+3. boot.scr 必须写到 `0x1F00000`；
+4. 启动后如果看不到变化，先确认 `fw_uboot.bin` 的修改时间，再确认 U-Boot 是否加载了新的 boot.scr；
+5. 新增模块时，启动后先 `insmod /root/xxx.ko` 再验证 sysfs/设备节点。
+
 ---
 
 ## 4. 验证
