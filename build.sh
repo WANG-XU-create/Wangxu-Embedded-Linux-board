@@ -1,3 +1,72 @@
+#!/bin/sh
+SHELL_FOLDER=$(cd "$(dirname "$0")";pwd)
+
+update_rootfs()
+{
+    set -e
+
+    PROJECT="$SHELL_FOLDER"
+    ROOTFS="$PROJECT/output/rootfs"
+    BOOT="$PROJECT/output/lowlevelboot"
+    FW="$BOOT/fw_uboot.bin"
+
+    [ -d "$ROOTFS" ] || { echo "ERROR: missing $ROOTFS"; return 1; }
+    [ -f "$BOOT/boot.cmd" ] || { echo "ERROR: missing $BOOT/boot.cmd"; return 1; }
+    [ -f "$PROJECT/u-boot-v2022.07/tools/mkimage" ] || {
+        echo "ERROR: missing mkimage"; return 1; }
+    [ -f "$FW" ] || { echo "ERROR: missing $FW"; return 1; }
+    [ "$(stat -c %s "$FW")" -eq 33554432 ] || {
+        echo "ERROR: $FW is not 32MB"; return 1; }
+
+    echo "=== Updating rootfs/initramfs ==="
+
+    cd "$ROOTFS"
+    find . | cpio -o -H newc > "$PROJECT/output/rootfs.cpio" || return 1
+    gzip -9 -f "$PROJECT/output/rootfs.cpio" || return 1
+
+    SIZE=$(stat -c %s "$PROJECT/output/rootfs.cpio.gz")
+    SIZE_HEX=$(printf '0x%x' "$SIZE")
+    echo "initrd size: $SIZE bytes ($SIZE_HEX)"
+
+    if [ "$SIZE" -gt $((6 * 1024 * 1024)) ]; then
+        echo "ERROR: initramfs exceeds 6MB pflash slot"
+        return 1
+    fi
+
+    cd "$BOOT"
+    sed -i "s/^setenv initrd_size .*/setenv initrd_size $SIZE_HEX/" boot.cmd
+    grep '^setenv initrd_size' boot.cmd
+
+    "$PROJECT/u-boot-v2022.07/tools/mkimage" \
+        -A riscv -O linux -T script -C none \
+        -n "Quard-Star boot" \
+        -d boot.cmd boot.scr || return 1
+
+    dd if=boot.scr of=fw_uboot.bin \
+       conv=notrunc bs=1k seek=$((0x1F00000/1024))
+    dd if="$PROJECT/output/rootfs.cpio.gz" of=fw_uboot.bin \
+       conv=notrunc bs=1M seek=25
+
+    echo "=== rootfs update complete ==="
+    echo "Run: $PROJECT/run.sh"
+}
+
+case "$1" in
+    rootfs)
+        update_rootfs || exit 1
+        exit 0
+        ;;
+    "")
+        # 不带参数：继续执行原有完整构建
+        ;;
+    *)
+        echo "Usage: $0 [rootfs]"
+        exit 1
+        ;;
+esac
+
+# 下面是原有构建逻辑，保持不变
+
 SHELL_FOLDER=$(cd "$(dirname "$0")";pwd)
 
 cd $SHELL_FOLDER/qemu-8.0.0
