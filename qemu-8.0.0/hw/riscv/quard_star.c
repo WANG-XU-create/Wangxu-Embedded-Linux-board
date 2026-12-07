@@ -61,6 +61,14 @@ enum {
     QUARD_STAR_PLIC_CONTEXT_STRIDE = 0x1000,
 };
 
+#define QUARD_STAR_SCRATCH_IRQ  13
+
+#define QUARD_SCRATCH_VERSION      0x00
+#define QUARD_SCRATCH_REG          0x04
+#define QUARD_SCRATCH_IRQ_STATUS   0x08
+#define QUARD_SCRATCH_IRQ_ENABLE   0x0c
+#define QUARD_SCRATCH_IRQ_TRIGGER  0x10
+
 #define QUARD_STAR_FLASH_SIZE   (32 * MiB)
 #define QUARD_STAR_FLASH_SECTOR_SIZE (256 * KiB)
 
@@ -83,6 +91,9 @@ struct QuardStarState {
     PFlashCFI01 *flash;
     MemoryRegion scratch_mem;
     uint32_t scratch_reg;
+    uint32_t scratch_irq_status;
+    uint32_t scratch_irq_enable;
+    qemu_irq scratch_irq;
 };
 
 #define TYPE_QUARD_STAR_MACHINE MACHINE_TYPE_NAME("quard-star")
@@ -153,16 +164,26 @@ static void quard_star_setup_rom_reset_vec(MachineState *machine,
                           &address_space_memory);
 }
 
+static void quard_star_scratch_update_irq(QuardStarState *s)
+{
+    qemu_set_irq(s->scratch_irq,
+                 !!(s->scratch_irq_status & s->scratch_irq_enable & 1));
+}
+
 static uint64_t quard_star_scratch_read(void *opaque, hwaddr addr,
                                         unsigned size)
 {
     QuardStarState *s = opaque;
 
     switch (addr) {
-    case 0x00:
-        return 0x00010000;      /* version */
-    case 0x04:
-        return s->scratch_reg;  /* scratch */
+    case QUARD_SCRATCH_VERSION:
+        return 0x00020000;
+    case QUARD_SCRATCH_REG:
+        return s->scratch_reg;
+    case QUARD_SCRATCH_IRQ_STATUS:
+        return s->scratch_irq_status;
+    case QUARD_SCRATCH_IRQ_ENABLE:
+        return s->scratch_irq_enable;
     default:
         return 0;
     }
@@ -173,8 +194,24 @@ static void quard_star_scratch_write(void *opaque, hwaddr addr,
 {
     QuardStarState *s = opaque;
 
-    if (addr == 0x04) {
+    switch (addr) {
+    case QUARD_SCRATCH_REG:
         s->scratch_reg = value;
+        break;
+    case QUARD_SCRATCH_IRQ_STATUS:
+        s->scratch_irq_status &= ~(uint32_t)value;  /* W1C */
+        quard_star_scratch_update_irq(s);
+        break;
+    case QUARD_SCRATCH_IRQ_ENABLE:
+        s->scratch_irq_enable = value & 1;
+        quard_star_scratch_update_irq(s);
+        break;
+    case QUARD_SCRATCH_IRQ_TRIGGER:
+        if (value & 1) {
+            s->scratch_irq_status |= 1;
+            quard_star_scratch_update_irq(s);
+        }
+        break;
     }
 }
 
@@ -247,6 +284,9 @@ static void quard_star_machine_init(MachineState *machine)
                               QUARD_STAR_PLIC_CONTEXT_STRIDE,
                               memmap[QUARD_STAR_PLIC].size);
     g_free(plic_hart_config);
+
+    /* PLIC source 13 for scratch IRQ */
+    s->scratch_irq = qdev_get_gpio_in(plic, QUARD_STAR_SCRATCH_IRQ);
 
     /* UART0 — NS16550A, IRQ 10 */
     serial_mm_init(sys_mem, memmap[QUARD_STAR_UART0].base,
