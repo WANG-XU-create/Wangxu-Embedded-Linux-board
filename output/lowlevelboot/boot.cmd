@@ -9,7 +9,7 @@ setenv dtb_addr      0x83000000
 
 setenv initrd_pflash 0x21900000
 setenv initrd_addr   0x82000000
-setenv initrd_size 0x13b691
+setenv initrd_size 0x13bf41
 
 cp.b ${dtb_pflash} ${dtb_addr} 0x4000
 cp.b ${initrd_pflash} ${initrd_addr} ${initrd_size}

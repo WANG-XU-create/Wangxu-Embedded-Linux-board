@@ -40,6 +40,7 @@ enum {
     QUARD_STAR_UART0,
     QUARD_STAR_UART1,
     QUARD_STAR_UART2,
+    QUARD_STAR_SCRATCH,
     QUARD_STAR_CLINT,
     QUARD_STAR_PLIC,
     QUARD_STAR_FLASH,
@@ -69,6 +70,7 @@ static const MemMapEntry quard_star_memmap[] = {
     [QUARD_STAR_UART0]  = { 0x10000000,      0x100 },
     [QUARD_STAR_UART1]  = { 0x10001000,      0x100 },
     [QUARD_STAR_UART2]  = { 0x10002000,      0x100 },
+    [QUARD_STAR_SCRATCH] = { 0x10003000, 0x1000 },
     [QUARD_STAR_CLINT]  = {  0x2000000,    0x10000 },
     [QUARD_STAR_PLIC]   = {  0xc000000,  0x4000000 },
     [QUARD_STAR_FLASH]  = { 0x20000000, QUARD_STAR_FLASH_SIZE },
@@ -79,6 +81,8 @@ struct QuardStarState {
     MachineState parent;
     RISCVHartArrayState hart_array;
     PFlashCFI01 *flash;
+    MemoryRegion scratch_mem;
+    uint32_t scratch_reg;
 };
 
 #define TYPE_QUARD_STAR_MACHINE MACHINE_TYPE_NAME("quard-star")
@@ -148,6 +152,41 @@ static void quard_star_setup_rom_reset_vec(MachineState *machine,
                           quard_star_memmap[QUARD_STAR_MROM].base,
                           &address_space_memory);
 }
+
+static uint64_t quard_star_scratch_read(void *opaque, hwaddr addr,
+                                        unsigned size)
+{
+    QuardStarState *s = opaque;
+
+    switch (addr) {
+    case 0x00:
+        return 0x00010000;      /* version */
+    case 0x04:
+        return s->scratch_reg;  /* scratch */
+    default:
+        return 0;
+    }
+}
+
+static void quard_star_scratch_write(void *opaque, hwaddr addr,
+                                     uint64_t value, unsigned size)
+{
+    QuardStarState *s = opaque;
+
+    if (addr == 0x04) {
+        s->scratch_reg = value;
+    }
+}
+
+static const MemoryRegionOps quard_star_scratch_ops = {
+    .read = quard_star_scratch_read,
+    .write = quard_star_scratch_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 4,
+    .impl.max_access_size = 4,
+};
 
 static void quard_star_machine_init(MachineState *machine)
 {
@@ -223,6 +262,14 @@ static void quard_star_machine_init(MachineState *machine)
     serial_mm_init(sys_mem, memmap[QUARD_STAR_UART2].base,
         0, qdev_get_gpio_in(plic, QUARD_STAR_UART2_IRQ),
         399193, serial_hd(2), DEVICE_LITTLE_ENDIAN);
+
+    /* Scratch MMIO device, 0x10003000 */
+    memory_region_init_io(&s->scratch_mem, OBJECT(s),
+                          &quard_star_scratch_ops, s,
+                          "quard-star.scratch",
+                          memmap[QUARD_STAR_SCRATCH].size);
+    memory_region_add_subregion(sys_mem, memmap[QUARD_STAR_SCRATCH].base,
+                                &s->scratch_mem);
 
     /* pflash — 32MB NOR flash for firmware (opensbi, u-boot) */
     quard_star_flash_create(s);
