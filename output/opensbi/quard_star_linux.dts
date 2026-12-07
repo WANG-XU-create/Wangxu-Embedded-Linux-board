@@ -297,6 +297,8 @@
         scratch: scratch@10003000 {
             compatible = "quard,scratch";
             reg = <0x0 0x10003000 0x0 0x1000>;
+            interrupt-parent = <&plic>;
+            interrupts = <13>;
         };
 
         clint: clint@2000000 {
