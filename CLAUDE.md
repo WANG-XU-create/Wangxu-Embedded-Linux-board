@@ -42,11 +42,12 @@ MROM reset (0x1004)
       → boot.scr (pflash 0x1F00000)
       → cp.b + booti
   → Linux 6.6.164 @ 0x80200000
-      → initramfs @ 0x82000000
       → Linux DTB @ 0x83000000
-  → BusyBox init (/init -> sbin/init) + inittab
-  → / # shell
+      → virtio-blk /dev/vda（Buildroot ext4 持久 rootfs）
+  → Buildroot init/getty → login
 ```
+
+initramfs（pflash `0x1900000`）保留为回退启动方式，主启动路径已经改为 `/dev/vda` 上的 Buildroot rootfs。
 
 ## 存储与内存布局
 
@@ -93,7 +94,9 @@ MROM reset (0x1004)
 8. **PLIC priority base = 0x00**：与 Linux `sifive-plic` 驱动一致；用 0x04 会导致 Linux 写错优先级、UART IRQ 不触发。
 9. **BusyBox init + inittab**：PID1 由 BusyBox init 承担，`askfirst` 启动 shell，解决控制终端/job control 问题；`/init -> sbin/init`。
 10. **静态 BusyBox initramfs**：不依赖动态库；当前 cpio.gz 约 1.23MB。
-11. **自定义 scratch MMIO**：`0x10003000`；v1 提供 version/scratch + sysfs；v2 增加 PLIC IRQ 13 + 字符设备（进行中）。
+11. **自定义 scratch MMIO**：`0x10003000`；v1 提供 version/scratch + sysfs；v2 已增加 PLIC IRQ 13 + 字符设备 `/dev/quard_scratch`，已验证。
+12. **virtio-blk 持久 rootfs**：QEMU virtio-mmio 在 `0x10004000`，PLIC IRQ 14；Buildroot 生成的 ext4 `rootfs.ext4` 作为 QEMU hd0；boot.scr 使用 `root=/dev/vda rw` 且不再传 initrd；QEMU 写盘已验证持久化。
+13. **BL1 冷启动 hart 控制**：BL1 在 hart0 跳 OpenSBI 前加延时，确保 OpenSBI 冷启动 hart 落在 udomain（CPU1-7）。否则 CPU0 可能抢到冷启动 hart，OpenSBI 只运行 tdomain，U-Boot 不会启动。
 
 ## 目录与关键文件
 
@@ -114,7 +117,7 @@ Wangxu-Embedded-Linux-board/
 ├── drivers/quard_scratch/                  # scratch 外部模块
 ├── ROOTFS_UPDATE.md                        # rootfs/initramfs 更新固定流程
 ├── run.sh
-└── build.sh                                # 旧脚本：只构建 fw.bin，不含 U-Boot/Linux
+└── build.sh                                # 含 rootfs 子命令；无参数时仍构建 fw.bin（旧流程）
 ```
 
 ## 构建命令
@@ -221,9 +224,10 @@ dd if=image_pad.bin        of=fw_uboot.bin conv=notrunc bs=1k seek=4096
 - [x] Linux 6.6.164 / 7 CPU / UART0+UART2 / PLIC
 - [x] BusyBox 1.36.1 initramfs / BusyBox init + inittab / job control
 - [x] scratch MMIO v1（0x10003000，version/scratch，sysfs）
-- [ ] scratch v2（PLIC IRQ 13 + 字符设备）— 进行中
-- [ ] Buildroot 持久根文件系统 / 块设备
-- [ ] 更多外设驱动
+- [x] scratch v2（PLIC IRQ 13 + 字符设备 /dev/quard_scratch）
+- [x] Buildroot 2024.02 ext4 rootfs（virtio-blk /dev/vda，持久化验证通过）
+- [ ] scratch v3（poll/ioctl + QEMU 定时器）
+- [ ] GPIO/LED 外设驱动
 
 ## 内核 API 适配
 
