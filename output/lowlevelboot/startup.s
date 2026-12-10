@@ -126,6 +126,12 @@ _core0:
     li      t1, '\r'
     sb      t1, 0(t0)
 
+    # 让其他 hart 先进入 OpenSBI，避免 CPU0 成为冷启动 hart
+    li      t0, 0x4000000
+1:
+    addi    t0, t0, -1
+    bnez    t0, 1b
+
     # jump to OpenSBI
     # a0 = hartid, a1 = DTB address (for fw_jump)
     csrr    a0, mhartid
