@@ -6,6 +6,9 @@ $SHELL_FOLDER/output/qemu/bin/qemu-system-riscv64 \
   -m 128M \
   -smp 8 \
   -drive if=pflash,bus=0,unit=0,format=raw,file=$SHELL_FOLDER/output/lowlevelboot/fw_uboot.bin \
+  -drive if=none,id=hd0,format=raw,file=$SHELL_FOLDER/output/rootfs.ext4 \
+  -device virtio-blk-device,drive=hd0 \
+  -global virtio-mmio.force-legacy=false \
   -display none \
   -serial mon:stdio \
   -serial file:/tmp/uart1.log \
