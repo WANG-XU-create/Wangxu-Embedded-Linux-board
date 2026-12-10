@@ -23,6 +23,7 @@
 #include "hw/boards.h"
 #include "hw/loader.h"
 #include "hw/sysbus.h"
+#include "hw/irq.h"
 #include "hw/char/serial.h"
 #include "hw/intc/riscv_aclint.h"
 #include "hw/intc/sifive_plic.h"
@@ -287,6 +288,10 @@ static void quard_star_machine_init(MachineState *machine)
 
     /* PLIC source 13 for scratch IRQ */
     s->scratch_irq = qdev_get_gpio_in(plic, QUARD_STAR_SCRATCH_IRQ);
+
+    /* virtio-mmio transport for block device, PLIC IRQ 14 */
+    sysbus_create_simple("virtio-mmio", 0x10004000,
+                         qdev_get_gpio_in(plic, 14));
 
     /* UART0 — NS16550A, IRQ 10 */
     serial_mm_init(sys_mem, memmap[QUARD_STAR_UART0].base,
