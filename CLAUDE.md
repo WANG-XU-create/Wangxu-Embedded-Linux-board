@@ -24,7 +24,8 @@
 | UART0 | `0x10000000` | 256B | NS16550A，PLIC IRQ 10，serial_hd(0) |
 | UART1 | `0x10001000` | 256B | NS16550A，PLIC IRQ 11，归 tdomain |
 | UART2 | `0x10002000` | 256B | NS16550A，PLIC IRQ 12，归 udomain |
-| Scratch | `0x10003000` | 4KB | 自定义 MMIO；version/scratch；v2 使用 PLIC IRQ 13 |
+| Scratch | `0x10003000` | 4KB | 自定义 MMIO；version/scratch；v2 使用 PLIC IRQ 13；v3 加定时器 + poll/ioctl |
+| GPIO | `0x10005000` | 4KB | 自定义 GPIO 控制器；direction/output/input；32 lines；led0 接 pin0 |
 | CLINT | `0x02000000` | 64KB | ACLINT：MSWI + MTIMER |
 | PLIC | `0x0c000000` | 64MB | sifive,plic-1.0.0，64 source，7 priority，priority base 0x00 |
 | PFlash | `0x20000000` | 32MB | CFI PFlash01，存放全部固件/内核/rootfs |
@@ -97,6 +98,8 @@ initramfs（pflash `0x1900000`）保留为回退启动方式，主启动路径�
 11. **自定义 scratch MMIO**：`0x10003000`；v1 提供 version/scratch + sysfs；v2 已增加 PLIC IRQ 13 + 字符设备 `/dev/quard_scratch`，已验证。
 12. **virtio-blk 持久 rootfs**：QEMU virtio-mmio 在 `0x10004000`，PLIC IRQ 14；Buildroot 生成的 ext4 `rootfs.ext4` 作为 QEMU hd0；boot.scr 使用 `root=/dev/vda rw` 且不再传 initrd；QEMU 写盘已验证持久化。
 13. **BL1 冷启动 hart 控制**：BL1 在 hart0 跳 OpenSBI 前加延时，确保 OpenSBI 冷启动 hart 落在 udomain（CPU1-7）。否则 CPU0 可能抢到冷启动 hart，OpenSBI 只运行 tdomain，U-Boot 不会启动。
+14. **scratch v3**：QEMUTimer 周期中断 + `poll`/`ioctl`；定时器周期/启停/计数寄存器；`/dev/quard_scratch`。
+15. **GPIO/LED**：QEMU GPIO `0x10005000`（direction/output/input）；Linux 自定义 `gpio_chip` + `gpio-leds`；内核 `NEW_LEDS/LEDS_CLASS/LEDS_GPIO`；`led0` 接 pin0。
 
 ## 目录与关键文件
 
@@ -226,8 +229,8 @@ dd if=image_pad.bin        of=fw_uboot.bin conv=notrunc bs=1k seek=4096
 - [x] scratch MMIO v1（0x10003000，version/scratch，sysfs）
 - [x] scratch v2（PLIC IRQ 13 + 字符设备 /dev/quard_scratch）
 - [x] Buildroot 2024.02 ext4 rootfs（virtio-blk /dev/vda，持久化验证通过）
-- [ ] scratch v3（poll/ioctl + QEMU 定时器）
-- [ ] GPIO/LED 外设驱动
+- [x] scratch v3（QEMU 定时器 + poll/ioctl，/dev/quard_scratch）
+- [x] GPIO/LED（QEMU GPIO 0x10005000 + gpio_chip + gpio-leds，led0）
 
 ## 内核 API 适配
 
