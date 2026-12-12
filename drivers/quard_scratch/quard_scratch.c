@@ -13,12 +13,23 @@
 #include <linux/wait.h>
 #include <linux/mutex.h>
 #include <linux/atomic.h>
+#include <linux/poll.h>
+#include <linux/ioctl.h>
 
 #define QUARD_SCRATCH_VERSION      0x00
 #define QUARD_SCRATCH_REG          0x04
 #define QUARD_SCRATCH_IRQ_STATUS   0x08
 #define QUARD_SCRATCH_IRQ_ENABLE   0x0c
 #define QUARD_SCRATCH_IRQ_TRIGGER  0x10
+#define QUARD_SCRATCH_TIMER_PERIOD  0x14
+#define QUARD_SCRATCH_TIMER_ENABLE  0x18
+#define QUARD_SCRATCH_TIMER_COUNT   0x1c
+
+#define QUARD_SCRATCH_IOC_MAGIC      'q'
+#define QUARD_SCRATCH_IOC_SET_PERIOD _IOW(QUARD_SCRATCH_IOC_MAGIC, 1, __u32)
+#define QUARD_SCRATCH_IOC_START      _IO(QUARD_SCRATCH_IOC_MAGIC, 2)
+#define QUARD_SCRATCH_IOC_STOP       _IO(QUARD_SCRATCH_IOC_MAGIC, 3)
+#define QUARD_SCRATCH_IOC_GET_COUNT  _IOR(QUARD_SCRATCH_IOC_MAGIC, 4, __u32)
 
 struct quard_scratch {
     void __iomem *base;
@@ -148,6 +159,47 @@ static ssize_t quard_scratch_write(struct file *file, const char __user *buf,
     return len;
 }
 
+static __poll_t quard_scratch_poll(struct file *file, poll_table *wait)
+{
+    struct quard_scratch *priv = file->private_data;
+    __poll_t mask = 0;
+
+    poll_wait(file, &priv->wq, wait);
+
+    if (atomic_read(&priv->irq_count) != priv->last_count)
+        mask |= EPOLLIN | EPOLLRDNORM;
+
+    return mask;
+}
+
+static long quard_scratch_ioctl(struct file *file, unsigned int cmd,
+                                unsigned long arg)
+{
+    struct quard_scratch *priv = file->private_data;
+    u32 val;
+
+    switch (cmd) {
+    case QUARD_SCRATCH_IOC_SET_PERIOD:
+        if (get_user(val, (u32 __user *)arg))
+            return -EFAULT;
+        writel(val, priv->base + QUARD_SCRATCH_TIMER_PERIOD);
+        return 0;
+    case QUARD_SCRATCH_IOC_START:
+        writel(1, priv->base + QUARD_SCRATCH_TIMER_ENABLE);
+        return 0;
+    case QUARD_SCRATCH_IOC_STOP:
+        writel(0, priv->base + QUARD_SCRATCH_TIMER_ENABLE);
+        return 0;
+    case QUARD_SCRATCH_IOC_GET_COUNT:
+        val = readl(priv->base + QUARD_SCRATCH_TIMER_COUNT);
+        if (put_user(val, (u32 __user *)arg))
+            return -EFAULT;
+        return 0;
+    default:
+        return -ENOTTY;
+    }
+}
+
 static int quard_scratch_release(struct inode *inode, struct file *file)
 {
     return 0;
@@ -158,6 +210,8 @@ static const struct file_operations quard_scratch_fops = {
     .open    = quard_scratch_open,
     .read    = quard_scratch_read,
     .write   = quard_scratch_write,
+    .poll    = quard_scratch_poll,
+    .unlocked_ioctl = quard_scratch_ioctl,
     .release = quard_scratch_release,
 };
 
@@ -222,7 +276,7 @@ static int quard_scratch_probe(struct platform_device *pdev)
     if (ret)
         goto err_device;
 
-    dev_info(&pdev->dev, "Quard-Star scratch v2: version=0x%08x irq=%d\n",
+    dev_info(&pdev->dev, "Quard-Star scratch v3: version=0x%08x irq=%d\n",
              readl(priv->base + QUARD_SCRATCH_VERSION), priv->irq);
     return 0;
 
