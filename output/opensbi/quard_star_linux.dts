@@ -56,6 +56,14 @@
                 devices = <&virtio_mmio>;
             };
 
+            gpio_mem: gpio_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10005000>;
+                order = <12>;
+                mmio;
+                devices = <&gpio>;
+            };
+
             dev_mem: dev_mem {
                 compatible = "opensbi,domain,memregion";
                 base = <0x0 0x10003000>;
@@ -114,7 +122,8 @@
                     <&uart0_mem 0x3f>,
                     <&uart2_mem 0x3f>,
                     <&dev_mem 0x3f>,
-                    <&virtio_mem 0x3f>,                   
+                    <&virtio_mem 0x3f>,
+                    <&gpio_mem 0x3f>,                   
                     <&flash_mem 0x3f>,
                     <&clint_mem 0x3f>,
                     <&plic_mem 0x3f>;
@@ -317,6 +326,14 @@
             interrupts = <14>;
         };
 
+        gpio: gpio@10005000 {
+            compatible = "quard,gpio";
+            reg = <0x0 0x10005000 0x0 0x1000>;
+            gpio-controller;
+            #gpio-cells = <2>;
+            ngpios = <32>;
+        };
+
         clint: clint@2000000 {
             compatible = "riscv,clint0";
             reg = <0x0 0x2000000 0x0 0x10000>;
@@ -354,6 +371,16 @@
             reg = <0x0 0x20000000 0x0 0x2000000>;
             bank-width = <4>;
             device-width = <2>;
+        };
+    };
+
+        leds {
+            compatible = "gpio-leds";
+
+            led0 {
+                label = "led0";
+                gpios = <&gpio 0 0>;
+                default-state = "off";
         };
     };
 };
