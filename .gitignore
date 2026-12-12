@@ -57,8 +57,9 @@ busybox-*/include/NUM_APPLETS.h
 busybox-*/include/usage.h
 busybox-*/include/usage_compressed.h
 
-# Buildroot 完整源码与构建目录（配置由 configs/ 跟踪）
-buildroot-2024.02/
+# Buildroot 源码入库；仅排除下载缓存与构建目录（配置由 configs/ 跟踪）
+buildroot-2024.02/dl/
+buildroot-2024.02/output/
 
 # 临时全零磁盘镜像
 output/disk.img
