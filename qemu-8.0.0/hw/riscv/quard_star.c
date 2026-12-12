@@ -19,6 +19,7 @@
 #include "qemu/osdep.h"
 #include "qemu/units.h"
 #include "qemu/error-report.h"
+#include "qemu/timer.h"
 #include "qapi/error.h"
 #include "hw/boards.h"
 #include "hw/loader.h"
@@ -46,6 +47,7 @@ enum {
     QUARD_STAR_PLIC,
     QUARD_STAR_FLASH,
     QUARD_STAR_DRAM,
+    QUARD_STAR_GPIO,
 };
 
 enum {
@@ -69,6 +71,12 @@ enum {
 #define QUARD_SCRATCH_IRQ_STATUS   0x08
 #define QUARD_SCRATCH_IRQ_ENABLE   0x0c
 #define QUARD_SCRATCH_IRQ_TRIGGER  0x10
+#define QUARD_SCRATCH_TIMER_PERIOD  0x14
+#define QUARD_SCRATCH_TIMER_ENABLE  0x18
+#define QUARD_SCRATCH_TIMER_COUNT   0x1c
+#define QUARD_GPIO_DIR 0x00
+#define QUARD_GPIO_OUT 0x04
+#define QUARD_GPIO_IN  0x08
 
 #define QUARD_STAR_FLASH_SIZE   (32 * MiB)
 #define QUARD_STAR_FLASH_SECTOR_SIZE (256 * KiB)
@@ -80,6 +88,7 @@ static const MemMapEntry quard_star_memmap[] = {
     [QUARD_STAR_UART1]  = { 0x10001000,      0x100 },
     [QUARD_STAR_UART2]  = { 0x10002000,      0x100 },
     [QUARD_STAR_SCRATCH] = { 0x10003000, 0x1000 },
+    [QUARD_STAR_GPIO] = { 0x10005000, 0x1000 },
     [QUARD_STAR_CLINT]  = {  0x2000000,    0x10000 },
     [QUARD_STAR_PLIC]   = {  0xc000000,  0x4000000 },
     [QUARD_STAR_FLASH]  = { 0x20000000, QUARD_STAR_FLASH_SIZE },
@@ -95,6 +104,16 @@ struct QuardStarState {
     uint32_t scratch_irq_status;
     uint32_t scratch_irq_enable;
     qemu_irq scratch_irq;
+
+    QEMUTimer *scratch_timer;
+    uint32_t scratch_timer_period_us;
+    uint32_t scratch_timer_enabled;
+    uint32_t scratch_timer_count;
+
+    MemoryRegion gpio_mem;
+    uint32_t gpio_dir;
+    uint32_t gpio_out;
+    uint32_t gpio_in;
 };
 
 #define TYPE_QUARD_STAR_MACHINE MACHINE_TYPE_NAME("quard-star")
@@ -171,6 +190,32 @@ static void quard_star_scratch_update_irq(QuardStarState *s)
                  !!(s->scratch_irq_status & s->scratch_irq_enable & 1));
 }
 
+static void quard_star_scratch_timer(void *opaque)
+{
+    QuardStarState *s = opaque;
+
+    s->scratch_irq_status |= 1;
+    s->scratch_timer_count++;
+    quard_star_scratch_update_irq(s);
+
+    if (s->scratch_timer_enabled && s->scratch_timer_period_us) {
+        timer_mod(s->scratch_timer,
+                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                  (int64_t)s->scratch_timer_period_us * 1000);
+    }
+}
+
+static void quard_star_scratch_timer_update(QuardStarState *s)
+{
+    if (s->scratch_timer_enabled && s->scratch_timer_period_us) {
+        timer_mod(s->scratch_timer,
+                  qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) +
+                  (int64_t)s->scratch_timer_period_us * 1000);
+    } else {
+        timer_del(s->scratch_timer);
+    }
+}
+
 static uint64_t quard_star_scratch_read(void *opaque, hwaddr addr,
                                         unsigned size)
 {
@@ -178,13 +223,19 @@ static uint64_t quard_star_scratch_read(void *opaque, hwaddr addr,
 
     switch (addr) {
     case QUARD_SCRATCH_VERSION:
-        return 0x00020000;
+        return 0x00030000;
     case QUARD_SCRATCH_REG:
         return s->scratch_reg;
     case QUARD_SCRATCH_IRQ_STATUS:
         return s->scratch_irq_status;
     case QUARD_SCRATCH_IRQ_ENABLE:
         return s->scratch_irq_enable;
+    case QUARD_SCRATCH_TIMER_PERIOD:
+        return s->scratch_timer_period_us;
+    case QUARD_SCRATCH_TIMER_ENABLE:
+        return s->scratch_timer_enabled;
+    case QUARD_SCRATCH_TIMER_COUNT:
+        return s->scratch_timer_count;    
     default:
         return 0;
     }
@@ -213,8 +264,63 @@ static void quard_star_scratch_write(void *opaque, hwaddr addr,
             quard_star_scratch_update_irq(s);
         }
         break;
+    case QUARD_SCRATCH_TIMER_PERIOD:
+        s->scratch_timer_period_us = value;
+        quard_star_scratch_timer_update(s);
+        break;
+    case QUARD_SCRATCH_TIMER_ENABLE:
+        s->scratch_timer_enabled = value & 1;
+        quard_star_scratch_timer_update(s);
+        break;
     }
 }
+
+static uint64_t quard_star_gpio_read(void *opaque, hwaddr addr,
+                                     unsigned size)
+{
+    QuardStarState *s = opaque;
+
+    switch (addr) {
+    case QUARD_GPIO_DIR:
+        return s->gpio_dir;
+    case QUARD_GPIO_OUT:
+        return s->gpio_out;
+    case QUARD_GPIO_IN:
+        /* 输出引脚回读输出值，输入引脚回读 QEMU 侧输入值 */
+        return (s->gpio_out & s->gpio_dir) |
+               (s->gpio_in & ~s->gpio_dir);
+    default:
+        return 0;
+    }
+}
+
+static void quard_star_gpio_write(void *opaque, hwaddr addr,
+                                  uint64_t value, unsigned size)
+{
+    QuardStarState *s = opaque;
+
+    switch (addr) {
+    case QUARD_GPIO_DIR:
+        s->gpio_dir = value;
+        break;
+    case QUARD_GPIO_OUT:
+        s->gpio_out = value;
+        break;
+    case QUARD_GPIO_IN:
+        s->gpio_in = value;
+        break;
+    }
+}
+
+static const MemoryRegionOps quard_star_gpio_ops = {
+    .read = quard_star_gpio_read,
+    .write = quard_star_gpio_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid.min_access_size = 4,
+    .valid.max_access_size = 4,
+    .impl.min_access_size = 4,
+    .impl.max_access_size = 4,
+};
 
 static const MemoryRegionOps quard_star_scratch_ops = {
     .read = quard_star_scratch_read,
@@ -315,6 +421,18 @@ static void quard_star_machine_init(MachineState *machine)
                           memmap[QUARD_STAR_SCRATCH].size);
     memory_region_add_subregion(sys_mem, memmap[QUARD_STAR_SCRATCH].base,
                                 &s->scratch_mem);
+    
+    /* Scratch periodic timer */
+    s->scratch_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL,
+                                    quard_star_scratch_timer, s);
+
+    /* GPIO controller, 0x10005000 */
+    memory_region_init_io(&s->gpio_mem, OBJECT(s),
+                          &quard_star_gpio_ops, s,
+                          "quard-star.gpio",
+                          memmap[QUARD_STAR_GPIO].size);
+    memory_region_add_subregion(sys_mem, memmap[QUARD_STAR_GPIO].base,
+                                &s->gpio_mem);
 
     /* pflash — 32MB NOR flash for firmware (opensbi, u-boot) */
     quard_star_flash_create(s);
