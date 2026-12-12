@@ -1,6 +1,6 @@
 # Quard-Star rootfs 更新流程
 
-本文记录 Quard-Star 板卡在 U-Boot 自动启动方案下，更新 BusyBox initramfs 根文件系统的完整操作流程。
+本文记录 Quard-Star 板卡的 rootfs 更新流程。当前主启动路径是 Buildroot ext4 持久 rootfs（virtio-blk `/dev/vda`）；BusyBox initramfs 保留为回退方式。驱动模块迭代固定流程见第 10 节。
 
 适用环境：
 
@@ -151,9 +151,9 @@ dd if=$PROJECT/u-boot-v2022.07/u-boot.bin \
 
 ---
 
-## 3. 日常更新 rootfs
+## 3. 日常更新 rootfs（initramfs 回退方式）
 
-以下步骤只在 rootfs 内容变化时执行，**不需要重新编译 U-Boot**。
+以下步骤只在 initramfs 内容变化时执行，**不需要重新编译 U-Boot**。Buildroot 持久 rootfs 和驱动迭代见第 10 节。
 
 ### 3.1 如果 BusyBox 配置/applet 有变化
 
@@ -445,3 +445,71 @@ dd if=quard_star_linux.dtb of=fw_uboot.bin \
 |---|---|
 | 2026-12-06 | 初始版本：记录 boot.scr 自动启动方案和 BusyBox initramfs 更新流程 |
 | 2026-12-06 | rootfs init 改为 BusyBox init + inittab，修复 tty/job control |
+| 2026-12-12 | 新增第 10 节：Buildroot 持久 rootfs 驱动迭代固定流程 |
+
+---
+
+## 10. Buildroot 持久 rootfs 驱动迭代固定流程
+
+当前主启动路径是 Buildroot ext4 rootfs（virtio-blk `/dev/vda`），initramfs 只是回退。驱动模块迭代按下面固定流程执行，不需要改 boot.scr 或 pflash。
+
+### 10.1 前提
+
+- Buildroot 位于 `buildroot-2024.02/`；
+- overlay 目录为 `buildroot-2024.02/board/quard-star/rootfs-overlay/`；
+- Buildroot 已配置 `BR2_ROOTFS_OVERLAY` 指向该 overlay；
+- 驱动模块在 `drivers/quard_scratch/`，已用内核 6.6.164 的 `Module.symvers` 编译。
+
+### 10.2 固定步骤
+
+```bash
+PROJECT=/home/wang/Wangxu-Embedded-Linux-board
+BR=$PROJECT/buildroot-2024.02
+OVERLAY=$BR/board/quard-star/rootfs-overlay
+
+# ① 编译驱动模块
+cd $PROJECT/drivers/quard_scratch
+make
+file quard_scratch.ko
+
+# ② 更新 overlay
+mkdir -p $OVERLAY/root
+cp quard_scratch.ko $OVERLAY/root/
+
+# ③ 重建 Buildroot rootfs
+cd $BR
+make -j$(nproc)
+ls -l output/images/rootfs.ext4
+
+# ④ 替换 QEMU 使用的 rootfs
+cp output/images/rootfs.ext4 $PROJECT/output/rootfs.ext4
+
+# ⑤ 启动
+cd $PROJECT
+./run.sh
+```
+
+登录 Buildroot 后验证：
+
+```sh
+ls -l /root/quard_scratch.ko
+insmod /root/quard_scratch.ko
+dmesg | tail
+ls -l /dev/quard_scratch
+cat /sys/bus/platform/devices/10003000.scratch/version
+```
+
+### 10.3 检查点
+
+1. `quard_scratch.ko` 必须是 RISC-V relocatable，vermagic 与内核 6.6.164 一致；
+2. overlay 目录必须与 Buildroot 的 `BR2_ROOTFS_OVERLAY` 完全一致；
+3. `make` 后 `output/images/rootfs.ext4` 的修改时间必须更新；
+4. `output/rootfs.ext4` 必须被替换，否则 QEMU 仍然使用旧 rootfs；
+5. 启动后 `insmod` 成功，`/dev/quard_scratch` 出现，version 正确。
+
+### 10.4 注意
+
+- 直接覆盖 `output/rootfs.ext4` 会丢失 QEMU 里对旧 rootfs 的修改；需要保留时先 `mount -o loop` 备份；
+- 模块最终可以放到 `/lib/modules/6.6.164/extra/` 并在 Buildroot 里执行 `depmod`，用 `modprobe` 加载；当前放 `/root` 只是为了测试方便；
+- 如果 `insmod` 报 `invalid module format`，先检查内核和模块是否使用同一套 `Module.symvers`/工具链；
+- 如果 Buildroot `make` 后 overlay 没有生效，检查 `BR2_ROOTFS_OVERLAY` 是否为绝对路径。
