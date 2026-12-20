@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config DRM_QUARD
+	bool "Quard-Star display controller"
+	depends on DRM=y
+	depends on OF
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	select VIDEOMODE_HELPERS
+	select BACKLIGHT_CLASS_DEVICE
+	help
+	  DRM/KMS driver for the Quard-Star QEMU board display controller.
+	  Supports multiple display-timings read from device tree.
+	  overlay plane with alpha blending and backlight control.
