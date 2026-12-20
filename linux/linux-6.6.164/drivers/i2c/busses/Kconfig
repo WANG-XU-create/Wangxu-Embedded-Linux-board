@@ -1484,4 +1484,12 @@ config I2C_VIRTIO
           This driver can also be built as a module. If so, the module
           will be called i2c-virtio.
 
+# Quard-Star I2C 主机控制器（内置驱动）
+config I2C_QUARD
+	bool "Quard-Star I2C controller"
+	depends on OF
+	help
+	  I2C master controller for the Quard-Star QEMU board.
+	  Supports master_xfer and SMBus transfers.
+
 endmenu
