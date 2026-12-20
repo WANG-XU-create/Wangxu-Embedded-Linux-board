@@ -21,7 +21,7 @@
             umem: umem {
                 compatible = "opensbi,domain,memregion";
                 base = <0x0 0x80000000>;
-                order = <27>;
+                order = <29>;
             };
 
             uart0_mem: uart0_mem {
@@ -70,6 +70,22 @@
                 order = <12>;
                 mmio;
                 devices = <&gpio>;
+            };
+
+            i2c_mem: i2c_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10006000>;
+                order = <12>;
+                mmio;
+                devices = <&i2c0>;
+            };
+            /* 显示控制器 MMIO 区: 0x10007000, 4KB (order 12 = 2^12) */
+            display_mem: display_mem {
+                compatible = "opensbi,domain,memregion";
+                base = <0x0 0x10007000>;
+                order = <12>;
+                mmio;
+                devices = <&display>;
             };
 
             flash_mem: flash_mem {
@@ -123,7 +139,9 @@
                     <&uart2_mem 0x3f>,
                     <&dev_mem 0x3f>,
                     <&virtio_mem 0x3f>,
-                    <&gpio_mem 0x3f>,                    
+                    <&gpio_mem 0x3f>,
+                    <&i2c_mem 0x3f>,
+                    <&display_mem 0x3f>,  /* 授予 udomain 访问显示控制器 MMIO 的权限 */                  
                     <&flash_mem 0x3f>,
                     <&clint_mem 0x3f>,
                     <&plic_mem 0x3f>;
@@ -264,7 +282,7 @@
 
     memory@80000000 {
         device_type = "memory";
-        reg = <0x0 0x80000000 0x0 0x8000000>;
+        reg = <0x0 0x80000000 0x0 0x20000000>;
     };
 
     reserved-memory {
@@ -332,6 +350,122 @@
             #gpio-cells = <2>;
             ngpios = <32>;
         };
+
+        i2c0: i2c@10006000 {
+            compatible = "quard,i2c";
+            reg = <0x0 0x10006000 0x0 0x1000>;
+            clock-frequency = <100000>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            eeprom@50 {
+                compatible = "quard,eeprom";
+                reg = <0x50>;
+            };
+        };
+        
+         /* Quard-Star 显示控制器 */
+        display: display@10007000 {
+            compatible = "quard,display";
+            reg = <0x0 0x10007000 0x0 0x1000>;
+            interrupt-parent = <&plic>;
+            /* PLIC 中断源 16: VSYNC 帧中断 */
+            interrupts = <16>;
+
+            /* 面板支持的 5 档时序; native-mode 指定首选模式 */
+            display-timings {
+                native-mode = <&timing0>;
+                 /* 1920x1080@60 (CEA-861 1080p60), 148.5MHz, 2200x1125, 正同步 */
+                timing0: timing0 {
+                    /* 像素时钟 148.5 MHz */
+                    clock-frequency = <148500000>;
+                    /* 可见区域 */
+                    hactive = <1920>;
+                    vactive = <1080>;
+                    /* 水平: 前肩 88, 同步宽 44, 后肩 148 -> htotal 2200 */
+                    hfront-porch = <88>;
+                    hsync-len = <44>;
+                    hback-porch = <148>;
+                    /* 垂直: 前肩 4, 同步宽 5, 后肩 36 -> vtotal 1125 */
+                    vfront-porch = <4>;
+                    vsync-len = <5>;
+                    vback-porch = <36>;
+                    /* 1 表示正极性/高有效 */
+                    hsync-active = <1>;
+                    vsync-active = <1>;
+                    de-active = <1>;
+                    pixelclk-active = <1>;
+                };
+                
+                /* 1280x720@60, 74.25MHz, 1650x750, 正同步 */
+                timing1: timing1 {
+                    clock-frequency = <74250000>;
+                    hactive = <1280>;
+                    vactive = <720>;
+                    hfront-porch = <110>;
+                    hsync-len = <40>;
+                    hback-porch = <220>;
+                    vfront-porch = <5>;
+                    vsync-len = <5>;
+                    vback-porch = <20>;
+                    hsync-active = <1>;
+                    vsync-active = <1>;
+                    de-active = <1>;
+                    pixelclk-active = <1>;
+                };
+
+                /* 1024x768@60 (XGA), 65MHz, 1344x806, 负同步 */
+                timing2: timing2 {
+                    clock-frequency = <65000000>;
+                    hactive = <1024>;
+                    vactive = <768>;
+                    hfront-porch = <24>;
+                    hsync-len = <136>;
+                    hback-porch = <160>;
+                    vfront-porch = <3>;
+                    vsync-len = <6>;
+                    vback-porch = <29>;
+                    hsync-active = <0>;
+                    vsync-active = <0>;
+                    de-active = <1>;
+                    pixelclk-active = <1>;
+                };
+
+                /* 800x600@60 (SVGA), 40MHz, 1056x628, 正同步 */
+                timing3: timing3 {
+                    clock-frequency = <40000000>;
+                    hactive = <800>;
+                    vactive = <600>;
+                    hfront-porch = <40>;
+                    hsync-len = <128>;
+                    hback-porch = <88>;
+                    vfront-porch = <1>;
+                    vsync-len = <4>;
+                    vback-porch = <23>;
+                    hsync-active = <1>;
+                    vsync-active = <1>;
+                    de-active = <1>;
+                    pixelclk-active = <1>;
+                };
+
+                /* 640x480@60 (VGA), 25.175MHz, 800x525, 负同步 */
+                timing4: timing4 {
+                    clock-frequency = <25175000>;
+                    hactive = <640>;
+                    vactive = <480>;
+                    hfront-porch = <16>;
+                    hsync-len = <96>;
+                    hback-porch = <48>;
+                    vfront-porch = <10>;
+                    vsync-len = <2>;
+                    vback-porch = <33>;
+                    hsync-active = <0>;
+                    vsync-active = <0>;
+                    de-active = <1>;
+                    pixelclk-active = <1>;
+                };
+            };
+        };       
 
         clint: clint@2000000 {
             compatible = "riscv,clint0";
