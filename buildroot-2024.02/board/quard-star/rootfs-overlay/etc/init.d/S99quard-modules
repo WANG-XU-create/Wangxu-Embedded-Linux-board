@@ -1,0 +1,24 @@
+#!/bin/sh
+# 开机自动加载 Quard-Star 仍为模块的驱动（仅 i2c-dev）
+# quard_display、quard_i2c、quard_eeprom、drm、i2c-core、backlight 已内置进内核，
+# 无需 modprobe，也不会产生 out-of-tree taint。
+
+case "$1" in
+    start)
+        echo "Loading Quard-Star modules..."
+        /sbin/depmod
+        /sbin/modprobe i2c_dev
+        ;;
+    stop)
+        /sbin/rmmod i2c_dev 2>/dev/null
+        ;;
+    restart|reload)
+        "$0" stop
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac
+exit 0
