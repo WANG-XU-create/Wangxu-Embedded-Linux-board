@@ -35,6 +35,8 @@
 #include "hw/riscv/boot.h"
 #include "hw/riscv/quard_star.h"
 #include "sysemu/sysemu.h"
+#include "hw/i2c/i2c.h"
+#include "hw/nvram/eeprom_at24c.h"
 
 enum {
     QUARD_STAR_DEBUG,
@@ -340,6 +342,7 @@ static void quard_star_machine_init(MachineState *machine)
     MemoryRegion *mask_rom = g_new(MemoryRegion, 1);
     DeviceState *plic;
     char *plic_hart_config;
+    DeviceState *i2c_dev;
 
     /* Initialize CPU harts */
     object_initialize_child(OBJECT(machine), "soc", &s->hart_array,
@@ -434,6 +437,13 @@ static void quard_star_machine_init(MachineState *machine)
     memory_region_add_subregion(sys_mem, memmap[QUARD_STAR_GPIO].base,
                                 &s->gpio_mem);
 
+    /* I2C controller + 24C02 EEPROM, 0x10006000 */
+    i2c_dev = sysbus_create_simple("quard-i2c", 0x10006000, NULL);
+    at24c_eeprom_init(I2C_BUS(qdev_get_child_bus(i2c_dev, "i2c")), 0x50, 256);
+
+    /* Display controller, 0x10007000, PLIC IRQ 16 */
+    sysbus_create_simple("quard-display", 0x10007000, qdev_get_gpio_in(plic, 16));
+
     /* pflash — 32MB NOR flash for firmware (opensbi, u-boot) */
     quard_star_flash_create(s);
     pflash_cfi01_legacy_drive(s->flash,
@@ -454,7 +464,7 @@ static void quard_star_machine_class_init(ObjectClass *oc, void *data)
     mc->max_cpus = 8;
     mc->default_cpu_type = TYPE_RISCV_CPU_SIFIVE_U54;
     mc->default_ram_id = "quard_star.ram";
-    mc->default_ram_size = 128 * MiB;
+    mc->default_ram_size = 512 * MiB;
 }
 
 static const TypeInfo quard_star_machine_typeinfo = {
