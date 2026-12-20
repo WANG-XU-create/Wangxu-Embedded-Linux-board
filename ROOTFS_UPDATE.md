@@ -402,6 +402,22 @@ dd if=quard_star_linux.dtb of=fw_uboot.bin \
 - 把 boot.scr 移到 `0x1FF0000`（32MB 顶部 64KB），initramfs 槽扩展到约 6.9MB，同时修改 U-Boot `CONFIG_BOOTCOMMAND` 里的源地址为 `0x21FF0000` 并重编 U-Boot；
 - 或者给板卡增加块设备（virtio-blk/MMC），改用持久化根文件系统，不再把大 rootfs 放进 pflash。
 
+### 6.1 512MB 内存（2026-12-19 起）
+
+| 位置 | 值 |
+|---|---|
+| QEMU `mc->default_ram_size`（`quard_star.c`） | `512 * MiB` |
+| `run.sh` `-m` | `512M` |
+| 两份 DTB `memory@80000000` reg | `<0x0 0x80000000 0x0 0x20000000>` |
+| 两份 DTB `umem` order | `<29>`（2^29 = 512MB） |
+| 内核 CMA | `CONFIG_CMA=y`、`CONFIG_DMA_CMA=y`、`CONFIG_CMA_SIZE_MBYTES=64` |
+
+Display 驱动相关（2026-12-20 起）：`quard_display` 已移入内核树 `linux/linux-6.6.164/drivers/gpu/drm/quard/`，`CONFIG_DRM=y`、`CONFIG_I2C=y`（`DRM` 的 `select I2C` 连带）、`CONFIG_DRM_QUARD=y`，全部内置进 Image；DT 提供 5 档 `display-timings`（1920×1080/1280×720/1024×768/800×600/640×480）。
+
+Display 深入（2026-12-20 第三轮起）：`quard_i2c`/`quard_eeprom` 也已迁入内核树（`drivers/i2c/busses/i2c-quard.c` + `CONFIG_I2C_QUARD=y`，`drivers/misc/eeprom/quard_eeprom.c` + `CONFIG_EEPROM_QUARD=y`），`CONFIG_BACKLIGHT_CLASS_DEVICE=y`（被 `DRM_QUARD` select）。overlay 的 `/lib/modules/6.6.164/` 只剩 `i2c-dev.ko`（`kernel/drivers/i2c/`），另有 `/root/quard_gpio.ko`、`/root/quard_scratch.ko`；`/etc/init.d/S99quard-modules` 开机执行 `depmod` 后只 `modprobe i2c_dev`。`lsmod` 仅 `i2c_dev`，`/proc/sys/kernel/tainted` 为 0。
+
+> 注意：改了影响结构体布局的内核配置（例如 `CONFIG_CMA` 给 `struct device` 加 `cma_area`）后，必须用 `make clean && make` 重新编译所有外部模块，否则旧 `.ko` 运行时字段偏移错位会 oops。Buildroot 的 `output/target` 是累积目录，从 overlay 删除模块后需先 `rm -rf output/target/lib/modules` 再 `make`。
+
 ---
 
 ## 7. 常见问题
@@ -446,6 +462,9 @@ dd if=quard_star_linux.dtb of=fw_uboot.bin \
 | 2026-12-06 | 初始版本：记录 boot.scr 自动启动方案和 BusyBox initramfs 更新流程 |
 | 2026-12-06 | rootfs init 改为 BusyBox init + inittab，修复 tty/job control |
 | 2026-12-12 | 新增第 10 节：Buildroot 持久 rootfs 驱动迭代固定流程 |
+| 2026-12-19 | 512MB 内存、display 子系统（quard-display + DRM）、CMA 配置 |
+| 2026-12-20 | 多 timing（DT 5 档）、显示驱动移入内核树 `drivers/gpu/drm/quard/`（DRM=y / DRM_QUARD=y / I2C=y 内置）；外部模块需重编 |
+| 2026-12-20 | display 深入：QEMU POWER + overlay 寄存器；Linux backlight 设备 + 标准 DPMS + overlay plane；`quard_i2c`/`quard_eeprom` 迁入内核树（I2C_QUARD=y / EEPROM_QUARD=y / BACKLIGHT_CLASS_DEVICE=y）；overlay 仅剩 `i2c-dev.ko`，S99 只加载 `i2c_dev`，`tainted=0` |
 
 ---
 
@@ -513,3 +532,31 @@ cat /sys/bus/platform/devices/10003000.scratch/version
 - 模块最终可以放到 `/lib/modules/6.6.164/extra/` 并在 Buildroot 里执行 `depmod`，用 `modprobe` 加载；当前放 `/root` 只是为了测试方便；
 - 如果 `insmod` 报 `invalid module format`，先检查内核和模块是否使用同一套 `Module.symvers`/工具链；
 - 如果 Buildroot `make` 后 overlay 没有生效，检查 `BR2_ROOTFS_OVERLAY` 是否为绝对路径。
+
+### 10.5 变体：模块放 `/lib/modules`（标准布局）
+
+需要 `depmod`/`modprobe` 时按下面做：
+
+1. Buildroot 的 BusyBox 打开 `CONFIG_DEPMOD`：
+
+   ```sh
+   sed -i 's/^# CONFIG_DEPMOD is not set/CONFIG_DEPMOD=y/' \
+       $BR/package/busybox/busybox.config
+   cd $BR && make busybox-reconfigure && make -j$(nproc)
+   ```
+
+2. 模块放 overlay：
+
+   - 内核模块：`lib/modules/6.6.164/kernel/drivers/i2c/`（如 `i2c-dev.ko`）；
+   - 外部模块：`lib/modules/6.6.164/extra/`（如 `quard_scratch.ko`、`quard_gpio.ko`）。
+   - 说明（2026-12-20 第三轮后）：`CONFIG_DRM=y` 连带 `CONFIG_I2C=y`，`i2c-core` 已内置；`quard_display`/`quard_i2c`/`quard_eeprom`/`backlight` 也全部内置，不再生成对应 `.ko`；仅 `i2c-dev.ko` 仍为模块。
+
+3. 机内加载：
+
+   ```sh
+   depmod          # BusyBox depmod 不支持 -a
+   modprobe i2c_dev
+   ```
+
+   模块名用下划线形式；`depmod` 之后才会生成 `modules.dep`。`quard_display`/`drm`/`quard_i2c`/`quard_eeprom`/`backlight` 已内置，无需 `modprobe`。
+
