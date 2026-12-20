@@ -63,3 +63,6 @@ buildroot-2024.02/output/
 
 # 临时全零磁盘镜像
 output/disk.img
+
+# 本地构建的持久 rootfs 镜像，不入库
+output/rootfs.ext4
