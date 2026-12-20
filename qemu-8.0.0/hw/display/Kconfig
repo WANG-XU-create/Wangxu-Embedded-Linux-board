@@ -134,3 +134,8 @@ config MACFB
     bool
     select FRAMEBUFFER
     depends on NUBUS
+
+config QUARD_DISPLAY
+    bool
+    select FRAMEBUFFER
+    
