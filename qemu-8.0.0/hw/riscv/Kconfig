@@ -30,6 +30,9 @@ config QUARD_STAR
     select RISCV_ACLINT
     select SERIAL
     select SIFIVE_PLIC
+    select QUARD_I2C
+    select AT24C
+    select QUARD_DISPLAY
 
 config RISCV_VIRT
     bool
