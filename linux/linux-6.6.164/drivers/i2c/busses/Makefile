@@ -155,5 +155,7 @@ obj-$(CONFIG_I2C_XGENE_SLIMPRO) += i2c-xgene-slimpro.o
 obj-$(CONFIG_SCx200_ACB)	+= scx200_acb.o
 obj-$(CONFIG_I2C_FSI)		+= i2c-fsi.o
 obj-$(CONFIG_I2C_VIRTIO)	+= i2c-virtio.o
+# Quard-Star I2C 主机控制器驱动
+obj-$(CONFIG_I2C_QUARD)		+= i2c-quard.o
 
 ccflags-$(CONFIG_I2C_DEBUG_BUS) := -DDEBUG
