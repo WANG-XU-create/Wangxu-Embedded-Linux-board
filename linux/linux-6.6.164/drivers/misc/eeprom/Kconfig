@@ -130,5 +130,12 @@ config EEPROM_EE1004
 
 	  This driver can also be built as a module.  If so, the module
 	  will be called ee1004.
+# Quard-Star 24C02 EEPROM 客户端驱动（内置驱动）
+config EEPROM_QUARD
+	bool "Quard-Star 24C02 EEPROM client"
+	depends on I2C && SYSFS
+	help
+	  I2C client driver for the Quard-Star 24C02 EEPROM (256 bytes,
+	  sysfs eeprom attribute).
 
 endmenu
